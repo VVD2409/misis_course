@@ -37,10 +37,12 @@ ALIASES = {
 # (Словарь.)
 
 # Создаем словарь с нулевыми балансами для каждого человека из ALIASES
-balances = {name: 0 for name in ALIASES.values()}
+balances = {name: 0 for name in set(ALIASES.values())}
 
 # Разбиваем журнал на строки
 log_split = LOG.strip().split("\n")
+
+list_info = []
 
 # Обработка строк
 for line in log_split:
@@ -60,16 +62,71 @@ for line in log_split:
     for j, word in enumerate(line):
         if word in ALIASES:
             line[j] = ALIASES[word]
-    
+
     # Заносим в count суммы из строк
     count = ''
     for i in range(len(line)):
         if line[i].isdigit() or '.' in line[i]:
             count += line[i]
-    count = float(count)
+    count = int(float(count) * 100) # для удобства перевожу руб -> копейки
 
-    
+    # Так для каждой строки определяем платящего, сумму и кто ему должен
+    payer = line[0]
+    participants = set()
+    if 'всех' in line:
+        participants = set(ALIASES.values())
+    elif 'кроме' in line:
+        participants = set(ALIASES.values()) - (set(line[1:]) & set(ALIASES.values()))
+    else:
+        participants = set(ALIASES.values()) & set(line[1:])
 
+    # Создаем кортеж из суммы, платящего и должников
+    info_line = (count, payer, participants)
+    if info_line not in list_info:
+        list_info.append(info_line)
+
+# Заводим цикл для расчета баланса каждого участника компании
+for count, payer, participants in list_info:
+
+    # Для участника, который заплатил
+    balances[payer] += (count) 
+
+    # Рассчитывает задолжности для других участников
+    base = count // len(participants) # целая доля
+    remainder = count % len(participants) # остаток 
+    for index, name in enumerate(sorted(participants)):
+        share = base
+
+        # Просто если у нас есть остаток не равный нулю, 
+        # то просто перекладываем на рандома одну копейку
+        if index < remainder:
+            share += 1
+        
+        balances[name] -= share
+
+# print(balances)
+# {'Григорий': -913457, 'Полина': 334717, 'Елена': -672252, 'Александр': 1034376, 'Анна': 216616}
         
 
 
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+    
+
+    
+                
+                
+
+    
