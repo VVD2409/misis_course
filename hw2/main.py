@@ -33,7 +33,14 @@ ALIASES = {
 # === КОНЕЦ ВАРИАНТА ===
 
 # Разбиваем журнал на строки
-log_split = LOG.strip().split("\n")
+log_split = []
+
+# Первоначально очищаем строки от лишних пробелов и символов
+for line in LOG.strip().split("\n"):
+    clean_line = line.strip()
+    clean_line = clean_line.strip(" ").replace("—", "").replace("руб", "").replace("₽", "")
+    if clean_line:
+        log_split.append(clean_line)
 
 # Создаем список для хранения кортежей (платящий, сумма, участники)
 conclusions = []
@@ -41,24 +48,17 @@ conclusions = []
 # Обработка строк
 for line in log_split:
 
-    # Первоначальная обработка строк
-    line = line.replace(",", "").replace(":", "").replace("—", "") 
-    line = line.replace("руб", "").replace("₽", "")
-
-
     # Создаем список из слов в строке, приводим к нижнему регистру и убираем лишние символы
     correct_list = []
     for element in line.split():
         element = element.lower()
-        element = element.strip()
+        element = element.strip(",:").strip()
         element = ALIASES.get(element, element)
-        if element:
+        if element and element != "р":
             correct_list.append(element)
 
     # Определяем платящего
     payer = correct_list[0].split()[0]
-    payer = payer.rstrip(":")
-    payer = ALIASES.get(payer, payer)
     
     # Определяем сумму из строки 
     amount_parts = []
@@ -79,6 +79,7 @@ for line in log_split:
         amount = int("".join(amount_split))
         amount = amount * 100
 
+    # Находим индекс, с которого начинаются участники
     for index, part in enumerate(correct_list):
         if part.lower().startswith('на') or part.lower().startswith('кроме'):
             participants_start = index
@@ -104,25 +105,60 @@ for line in log_split:
         for name in participants_list:
             if name in ALIASES.values():
                 participants.add(name)
-            
-    conclusion_line = (payer, amount, participants)
 
-    # Создаем кортеж из суммы, платящего и должников
+    # Находим причину трат
+    reason = None
+    parts = [part.strip() for part in line.split(",")]
+    first_part = parts[0].split()
+
+    if len(parts) > 1:
+        second_part = parts[1].lower()
+
+        # Если вторая часть не начинается с "на " или "все кроме ", то берем ее как причину
+        if not second_part.startswith("на ") and not second_part.startswith("все кроме "):
+            reason = parts[1]
+
+        # Если вторая часть начинается с "на " или "все кроме ", то ищем причину в первой части
+        else:
+            for i, word in enumerate(first_part):
+                # Если встречаем двоеточие или слово "за", то берем следующую часть как причину
+                if ":" in word or word.lower() == "за":
+                    if i + 1 < len(first_part):
+                        reason  = first_part[i + 1]
+                    break
+
+    # Вариант если нет ":" и "за" в первой части, то ищем сумму и берем все слова между платящим и суммой как причину
+    if reason is None:
+        amount_start = None
+        for index, word in enumerate(first_part):
+            candidate = word.lower().replace("р", "").replace("₽", "").replace(".", "")
+            if candidate.isdigit():
+                amount_start = index
+                break
+        if amount_start is not None and amount_start > 1:
+            candidate_desc = " ".join(first_part[1:amount_start]).strip()
+            if candidate_desc:
+                reason = candidate_desc
+
+    # Создаем кортеж с результатами обработки строки
+    conclusion_line = (payer, amount, participants, reason)
+
+    # Добавляем кортеж в список, если его там еще нет, тем самым избегаем дублирования
     if conclusion_line not in conclusions:
         conclusions.append(conclusion_line)
 
 # Задание 1 — Баланс людей (Словарь и форматирование строк) 
 balances = {}
 
-for payer, amount, participants in conclusions:
+for payer, amount, participants, reason in conclusions:
     
     if payer not in balances:
         balances[payer] = 0
     
     balances[payer] += amount
     
-    whole_part = amount // len(participants)
-    residual = amount % len(participants)
+    whole_part = amount // len(participants) # Целая часть доли
+    residual = amount % len(participants) # Остаток, который нужно распределить
     
     for index, name in enumerate(sorted(participants)):
         
@@ -130,10 +166,12 @@ for payer, amount, participants in conclusions:
             balances[name] = 0
         
         share = whole_part
-        
+
+        # Распределяем остаток по участникам, начиная с первого
         if index < residual:
             share += 1
-            
+
+        # Вычитаем долю из баланса участника
         balances[name] -= share
 
 if sum(balances.values()) != 0:
@@ -165,15 +203,17 @@ payers = set()
 never_paid = set()
 people_in_all_expenses = set(conclusions[0][2])
 
-for payer, amount, participants in conclusions:
+for payer, amount, participants, reason in conclusions:
     
     payers.add(payer)
     
     for name in participants:
         all_people.add(name)
-    
+
+    # Обновляем множество людей, которые участвовали во всех тратах
     people_in_all_expenses &= set(participants)
     
+# Определяем людей, которые ни разу не платили
 never_paid = all_people - payers
 
 rows = [
