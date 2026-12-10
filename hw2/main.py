@@ -32,81 +32,174 @@ ALIASES = {
 }
 # === КОНЕЦ ВАРИАНТА ===
 
-# Баланс каждого: сколько он заплатил минус сколько должен был. 
-# Плюс — ему должны, минус — должен он. 
-# (Словарь.)
-
-# Создаем словарь с нулевыми балансами для каждого человека из ALIASES
-balances = {name: 0 for name in set(ALIASES.values())}
-
 # Разбиваем журнал на строки
 log_split = LOG.strip().split("\n")
 
-list_info = []
+# Создаем список для хранения кортежей (платящий, сумма, участники)
+conclusions = []
 
 # Обработка строк
 for line in log_split:
 
     # Первоначальная обработка строк
-    line = line.strip(" ")
     line = line.replace(",", "").replace(":", "").replace("—", "") 
     line = line.replace("руб", "").replace("₽", "")
-    for i in range(len(line)):
-        if line[i-1] in "0123456789" and line[i] == "р":
-            line = line[:i] + line[i+1:]
 
-    # Заменяем на имена ALIASES
-    # Нужно учесть, что есть слова состоящие из имен
-    line = line.lower()
-    line = line.split()
-    for j, word in enumerate(line):
-        if word in ALIASES:
-            line[j] = ALIASES[word]
 
-    # Заносим в count суммы из строк
-    count = ''
-    for i in range(len(line)):
-        if line[i].isdigit() or '.' in line[i]:
-            count += line[i]
-    count = int(float(count) * 100) # для удобства перевожу руб -> копейки
+    # Создаем список из слов в строке, приводим к нижнему регистру и убираем лишние символы
+    correct_list = []
+    for element in line.split():
+        element = element.lower()
+        element = element.strip()
+        element = ALIASES.get(element, element)
+        if element:
+            correct_list.append(element)
 
-    # Так для каждой строки определяем платящего, сумму и кто ему должен
-    payer = line[0]
-    participants = set()
-    if 'всех' in line:
-        participants = set(ALIASES.values())
-    elif 'кроме' in line:
-        participants = set(ALIASES.values()) - (set(line[1:]) & set(ALIASES.values()))
+    # Определяем платящего
+    payer = correct_list[0].split()[0]
+    payer = payer.rstrip(":")
+    payer = ALIASES.get(payer, payer)
+    
+    # Определяем сумму из строки 
+    amount_parts = []
+    for word in correct_list:
+        candidate = word.replace("р", "").replace(".", "")
+        if candidate.isdigit():
+            amount_parts.append(word)
+    amount_text = "".join(amount_parts)
+    amount_text = amount_text.replace("р","")
+    amount_split = amount_text.split(".")
+
+    # Определяем сумму в копейках
+    if len(amount_split) > 1:
+        if len(amount_split[1]) == 1:
+            amount_split[1] += '0'
+        amount = int("".join(amount_split))
     else:
-        participants = set(ALIASES.values()) & set(line[1:])
+        amount = int("".join(amount_split))
+        amount = amount * 100
+
+    for index, part in enumerate(correct_list):
+        if part.lower().startswith('на') or part.lower().startswith('кроме'):
+            participants_start = index
+            break
+
+    # Определяем участников из строки
+    participants_list = correct_list[participants_start:]
+
+    # Находим людей на кого сумма была потрачена и создаем множество участников
+    all_people = set(ALIASES.values())
+    participants = set()
+
+    # Определяем участников в зависимости от ключевых слов "всех" и "кроме"
+    if 'всех' in participants_list:
+        participants = all_people
+    elif 'кроме' in participants_list:
+        outcasts = set()
+        for name in participants_list:
+            if name in ALIASES.values():
+                outcasts.add(name)
+        participants = all_people - outcasts
+    else:
+        for name in participants_list:
+            if name in ALIASES.values():
+                participants.add(name)
+            
+    conclusion_line = (payer, amount, participants)
 
     # Создаем кортеж из суммы, платящего и должников
-    info_line = (count, payer, participants)
-    if info_line not in list_info:
-        list_info.append(info_line)
+    if conclusion_line not in conclusions:
+        conclusions.append(conclusion_line)
 
-# Заводим цикл для расчета баланса каждого участника компании
-for count, payer, participants in list_info:
+# Задание 1 — Баланс людей (Словарь и форматирование строк) 
+balances = {}
 
-    # Для участника, который заплатил
-    balances[payer] += (count) 
-
-    # Рассчитывает задолжности для других участников
-    base = count // len(participants) # целая доля
-    remainder = count % len(participants) # остаток 
+for payer, amount, participants in conclusions:
+    
+    if payer not in balances:
+        balances[payer] = 0
+    
+    balances[payer] += amount
+    
+    whole_part = amount // len(participants)
+    residual = amount % len(participants)
+    
     for index, name in enumerate(sorted(participants)):
-        share = base
-
-        # Просто если у нас есть остаток не равный нулю, 
-        # то просто перекладываем на рандома одну копейку
-        if index < remainder:
-            share += 1
         
+        if name not in balances:
+            balances[name] = 0
+        
+        share = whole_part
+        
+        if index < residual:
+            share += 1
+            
         balances[name] -= share
 
-# print(balances)
-# {'Григорий': -913457, 'Полина': 334717, 'Елена': -672252, 'Александр': 1034376, 'Анна': 216616}
+if sum(balances.values()) != 0:
+    print("Не правильно рассчитано")
+else:
+    rows = []
+    for name, amount in sorted(balances.items()):
+        rubles, kopecks = divmod(abs(amount), 100)
+        sign = "-" if amount < 0 else "+" if amount > 0 else ""
+        formatted_amount = f"{sign}{rubles:,}".replace(",", " ") + f",{kopecks:02d} ₽"
+        rows.append((name, formatted_amount))
+
+    name_width = max(len("Участник"), *(len(name) for name, _ in rows))
+    amount_width = max(len("Баланс"), *(len(amount) for _, amount in rows))
+    separator = f"+-{'-' * name_width}-+-{'-' * amount_width}-+"
+
+    print("Задание 1. Баланс людей")
+    print(separator)
+    print(f"| {'Участник':<{name_width}} | {'Баланс':>{amount_width}} |")
+    print(separator)
+    for name, amount in rows:
+        print(f"| {name:<{name_width}} | {amount:>{amount_width}} |")
+    print(separator)
+    print("Плюс — вам должны, минус — вы должны.\n")
         
+# Задание 2 — Кто ни разу не платил и кто участвовал во всех тратах
+all_people = set()
+payers = set()
+never_paid = set()
+people_in_all_expenses = set(conclusions[0][2])
+
+for payer, amount, participants in conclusions:
+    
+    payers.add(payer)
+    
+    for name in participants:
+        all_people.add(name)
+    
+    people_in_all_expenses &= set(participants)
+    
+never_paid = all_people - payers
+
+rows = [
+    ("Ни разу не платили", ", ".join(sorted(never_paid)) or "Нет"),
+    ("Были во всех тратах", ", ".join(sorted(people_in_all_expenses)) or "Нет"),
+]
+category_width = max(len("Категория"), *(len(category) for category, _ in rows))
+people_width = max(len("Участники"), *(len(people) for _, people in rows))
+separator = f"+-{'-' * category_width}-+-{'-' * people_width}-+"
+
+print("Задание 2. Участие в расходах")
+print(separator)
+print(f"| {'Категория':<{category_width}} | {'Участники':<{people_width}} |")
+print(separator)
+for category, people in rows:
+    print(f"| {category:<{category_width}} | {people:<{people_width}} |")
+print(separator + "\n")
+
+
+    
+    
+
+
+  
+
+
 
 
 
