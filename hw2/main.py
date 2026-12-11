@@ -177,28 +177,18 @@ for payer, amount, participants, reason in conclusions:
 if sum(balances.values()) != 0:
     print("Не правильно рассчитано")
 else:
-    rows = []
-    for name, amount in sorted(balances.items()):
-        rubles, kopecks = divmod(abs(amount), 100)
-        sign = "-" if amount < 0 else "+" if amount > 0 else ""
-        formatted_amount = f"{sign}{rubles:,}".replace(",", " ") + f",{kopecks:02d} ₽"
-        rows.append((name, formatted_amount))
-
-    name_width = max(len("Участник"), *(len(name) for name, _ in rows))
-    amount_width = max(len("Баланс"), *(len(amount) for _, amount in rows))
-    separator = f"+-{'-' * name_width}-+-{'-' * amount_width}-+"
-
     print("Задание 1. Баланс людей")
-    print(separator)
-    print(f"| {'Участник':<{name_width}} | {'Баланс':>{amount_width}} |")
-    print(separator)
-    for name, amount in rows:
-        print(f"| {name:<{name_width}} | {amount:>{amount_width}} |")
-    print(separator)
+    for name, amount in sorted(balances.items()):
+        if amount > 0:
+            print(f"{name}: +{amount / 100:.2f} ₽")
+        elif amount < 0:
+            print(f"{name}: {amount / 100:.2f} ₽")
+        else:
+            print(f"{name}: 0.00 ₽")
     print("Плюс — вам должны, минус — вы должны.\n")
         
 # Задание 2 — Кто ни разу не платил и кто участвовал во всех тратах
-all_people = set()
+all_people = set(ALIASES.values())
 payers = set()
 never_paid = set()
 people_in_all_expenses = set(conclusions[0][2])
@@ -206,9 +196,6 @@ people_in_all_expenses = set(conclusions[0][2])
 for payer, amount, participants, reason in conclusions:
     
     payers.add(payer)
-    
-    for name in participants:
-        all_people.add(name)
 
     # Обновляем множество людей, которые участвовали во всех тратах
     people_in_all_expenses &= set(participants)
@@ -216,21 +203,59 @@ for payer, amount, participants, reason in conclusions:
 # Определяем людей, которые ни разу не платили
 never_paid = all_people - payers
 
-rows = [
-    ("Ни разу не платили", ", ".join(sorted(never_paid)) or "Нет"),
-    ("Были во всех тратах", ", ".join(sorted(people_in_all_expenses)) or "Нет"),
-]
-category_width = max(len("Категория"), *(len(category) for category, _ in rows))
-people_width = max(len("Участники"), *(len(people) for _, people in rows))
-separator = f"+-{'-' * category_width}-+-{'-' * people_width}-+"
-
 print("Задание 2. Участие в расходах")
-print(separator)
-print(f"| {'Категория':<{category_width}} | {'Участники':<{people_width}} |")
-print(separator)
-for category, people in rows:
-    print(f"| {category:<{category_width}} | {people:<{people_width}} |")
-print(separator + "\n")
+print(f"Ни разу не платили: {', '.join(sorted(never_paid)) if never_paid else 'Нет таких людей'}")
+print(f"Участвовали во всех тратах: {', '.join(sorted(people_in_all_expenses)) if people_in_all_expenses else 'Нет таких людей'}\n")
+
+# Задание 3 - Список переводов (Кортежи и сортировка)
+transfers = []
+
+balances_for_transf = balances.copy()
+
+debetors = []
+creditors = []
+
+for name, value in balances_for_transf.items():
+    if value > 0:
+        creditors.append(name)
+    elif value < 0:
+        debetors.append(name)
+        
+transfers = []
+
+while debetors and creditors:
+    
+    debetor = debetors[0]
+    creditor = creditors[0]
+    transfer = min(abs(balances_for_transf[debetor]), abs(balances_for_transf[creditor]))
+    
+    balances_for_transf[debetor] += transfer
+    balances_for_transf[creditor] -= transfer
+    
+    transfers.append((debetor, creditor, transfer))
+    
+    if balances_for_transf[debetor] == 0:
+        del debetors[0]
+    if balances_for_transf[creditor] == 0:
+        del creditors[0]
+        
+transfers = sorted(transfers)
+        
+if all(value == 0 for value in balances_for_transf.values()):
+
+    # Формируем таблицу для вывода результатов
+    print("Задание 3. Список переводов")
+    if transfers:
+        for debetor, creditor, transfer in transfers:
+            print(f"{debetor} → {creditor} → {transfer / 100:.2f} ₽")
+    else:
+        print("Переводов не требуется.")
+else:
+    print("Ошибка в расчетах!")
+
+
+
+
 
 
     
