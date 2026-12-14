@@ -49,20 +49,24 @@ print("-"*20)
 # Создаем две переменные для ввода года и месяца    
 my_year = int(input("Введите год: "))
 
+# Определяем високосность года
+def is_leap_year(year):
+    return year % LEAP_A == 0 and (year % LEAP_B != 0 or year % LEAP_C == 0)
+
 # Создаем счетчик для количества дней в этом году
 count_days = 0
 
-# Создаем условие для определение типа года и количества дней в нем
+# Определяем количество дней в году и выводим результат
 if my_year < 0:
     print("Годы считаются с нулевого. Попробуй снова!)")
-elif my_year % LEAP_A == 0 and (my_year % LEAP_B != 0 or my_year % LEAP_C == 0):
+elif is_leap_year(my_year):
     for months in months_clean:
         count_days += months[2]
     print(f"Результат: год {my_year} - високосный, и в нем {count_days} дня(дней)")
 else:
     for months in months_clean:
         count_days += months[1]
-    print(f"Результат: год {my_year} -  не високосный, и в нем {count_days} дня(дней)")
+    print(f"Результат: год {my_year} - не високосный, и в нем {count_days} дня(дней)")
 
 print("-"*20, end="\n")
 
@@ -71,80 +75,82 @@ calendar_year = int(input("Введите год: "))
 
 if calendar_year < 0:
     print("Годы считаются с нулевого. Попробуй снова!)")
+else:
 
-calendar_month = int(input("Введите месяц: "))
+    calendar_month = int(input("Введите месяц: "))
 
-if calendar_month < 1 or calendar_month > len(months_clean):
-    print("Такого месяца нет.")
+    if calendar_month < 1 or calendar_month > len(months_clean):
+        print("Такого месяца нет.")
+    else:
 
-# Расчет количества дней до (calendar_year - 1)
-total_days = 0
+        # Расчет количества дней до (calendar_year - 1)
+        total_days = 0
 
-if calendar_year > 0:
-    for k in range(calendar_year):
-        total_day_years = 0
-        if k % LEAP_A == 0 and (k % LEAP_B != 0 or k % LEAP_C == 0):
-            for months in months_clean:
-                total_day_years += months[2]
+        if calendar_year > 0:
+            for k in range(calendar_year):
+                total_day_years = 0
+                if is_leap_year(k):
+                    for months in months_clean:
+                        total_day_years += months[2]
+                else:
+                    for months in months_clean:
+                        total_day_years += months[1]
+                total_days += total_day_years
+                
+        # Расчет количества дней в calendar_year до (calendar_month - 1)
+        total_days_ty = 0
+
+        if is_leap_year(calendar_year):
+            for m in range(calendar_month - 1):
+                total_days_ty += months_clean[m][2]
         else:
-            for months in months_clean:
-                total_day_years += months[1]
-        total_days += total_day_years
-        
-# Расчет количества дней в calendar_year до (calendar_month - 1)
-total_days_ty = 0
+            for m in range(calendar_month - 1):
+                total_days_ty += months_clean[m][1]
 
-if calendar_year % LEAP_A == 0 and (calendar_year % LEAP_B != 0 or calendar_year % LEAP_C == 0):
-    for m in range(calendar_month - 1):
-        total_days_ty += months_clean[m][2]
-else:
-    for m in range(calendar_month - 1):
-        total_days_ty += months_clean[m][1]
+        total_days += total_days_ty
 
-total_days += total_days_ty
-
-# Расчет дней заданного месяца 
-if calendar_year % LEAP_A == 0 and (calendar_year % LEAP_B != 0 or calendar_year % LEAP_C == 0):
-    my_months_days = months_clean[calendar_month - 1][2]
-else:
-    my_months_days = months_clean[calendar_month - 1][1]
+        # Расчет дней заданного месяца 
+        if is_leap_year(calendar_year):
+            my_months_days = months_clean[calendar_month - 1][2]
+        else:
+            my_months_days = months_clean[calendar_month - 1][1]
 
 
-# Теперь создаем календарь для вывода 
+        # Теперь создаем календарь для вывода 
 
-# Задаем столбец, в котором начинается первый день месяца
-first_day_index = (FIRST_WEEKDAY + total_days) % len(WEEKDAYS)
+        # Задаем столбец, в котором начинается первый день месяца
+        first_day_index = (FIRST_WEEKDAY + total_days) % len(WEEKDAYS)
 
-# Задаем ширину столбца по названиям дней недели
-weekday_labels = [name[:3] for name in WEEKDAYS]
-widths = [max(len(label), 3) + 1 for label in weekday_labels]
+        # Задаем ширину столбца по названиям дней недели
+        weekday_labels = [name[:3] for name in WEEKDAYS]
+        widths = [max(len(label), 3) + 1 for label in weekday_labels]
 
-# Задаем форматирование для вывода заголовка таблицы
-month_name = months_clean[calendar_month - 1][0]
-print()
-print(f"{month_name} {calendar_year}".center(sum(widths)))
+        # Задаем форматирование для вывода заголовка таблицы
+        month_name = months_clean[calendar_month - 1][0]
+        print()
+        print(f"{month_name} {calendar_year}".center(sum(widths)))
 
-# Выводим заголовки дней недели
-for i, label in enumerate(weekday_labels):
-    print(label.rjust(widths[i]), end="")
-print()
+        # Выводим заголовки дней недели
+        for i, label in enumerate(weekday_labels):
+            print(label.rjust(widths[i]), end="")
+        print()
 
-# Пустые ячейки до первого дня месяца
-cells = [""] * first_day_index + list(range(1, my_months_days + 1))
+        # Пустые ячейки до первого дня месяца
+        cells = [""] * first_day_index + list(range(1, my_months_days + 1))
 
-# Дополняем пустыми ячейками до конца недели
-cells += [""] * ((-len(cells))% len(WEEKDAYS))
+        # Дополняем пустыми ячейками до конца недели
+        cells += [""] * ((-len(cells))% len(WEEKDAYS))
 
-# Выводим календарь
-week_length = len(WEEKDAYS)
+        # Выводим календарь
+        week_length = len(WEEKDAYS)
 
-for start in range(0, len(cells), week_length):
-    for column in range(week_length):
-        cell = cells[start + column]
-        print(str(cell).rjust(widths[column]), end="")
-    print()
+        for start in range(0, len(cells), week_length):
+            for column in range(week_length):
+                cell = cells[start + column]
+                print(str(cell).rjust(widths[column]), end="")
+            print()
 
-print()
+        print()
 
 
 
