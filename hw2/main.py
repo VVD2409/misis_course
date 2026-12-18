@@ -178,11 +178,11 @@ if sum(balances.values()) != 0:
     print("Не правильно рассчитано")
 else:
     print("Задание 1. Баланс людей")
-    for name, amount in sorted(balances.items()):
-        if amount > 0:
-            print(f"{name}: +{amount / 100:.2f} ₽")
-        elif amount < 0:
-            print(f"{name}: {amount / 100:.2f} ₽")
+    for name, balance in sorted(balances.items(), key=lambda pair: pair[1]):
+        if balance > 0:
+            print(f"{name}: +{balance / 100:.2f} ₽")
+        elif balance < 0:
+            print(f"{name}: {balance / 100:.2f} ₽")
         else:
             print(f"{name}: 0.00 ₽")
     print("Плюс — вам должны, минус — вы должны.\n")
