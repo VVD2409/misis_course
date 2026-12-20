@@ -14,6 +14,7 @@ SERVER_TIMEZONES = {
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
+import re
 
 # Получаем папку с логами
 BASE_DIR = Path(__file__).resolve().parent # Получаем путь к текущему файлу и берем его родительскую директорию
@@ -151,14 +152,32 @@ levels = {level: 0 for level in LOG_LEVELS}
 # Создаем словарь для подсчета ERROR по часам Москвы
 errors_by_hour_msk = {f"{hour:02d}": 0 for hour in range(24)}
 
+# Создаем словарь для подсчета количества ошибок по шаблонам сообщений
+error_counts = {}
+
 # Подсчитываем все уровни и отдельно ошибки по часам Москвы
 for record in records:
+
     level = record["level"]
     levels[level] += 1
 
+    # Если уровень логирования равен ERROR, то увеличиваем счетчик ошибок по часам Москвы
     if level == "ERROR":
         hour = record["timestamp_msk"].strftime("%H")
         errors_by_hour_msk[hour] += 1
 
-print(levels)
-print(errors_by_hour_msk)
+        error_message = re.sub(r"\d+", "<N>", record["message"])
+        error_counts[error_message] = error_counts.get(error_message, 0) + 1
+
+# Сортируем словарь error_counts сначала по убаванию количества ошибок, а затем по алфавиту сообщений
+top_errors = [
+    [error_message, count] 
+    for error_message, count in sorted(
+        error_counts.items(),
+        key=lambda item: (-item[1], item[0])
+    )[:5]
+]
+
+
+
+
