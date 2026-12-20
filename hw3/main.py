@@ -221,5 +221,17 @@ longest_gap = {
     "seconds": gap_seconds
 }
 
+# Сортируем нераспознанные строки по файлу и номеру строки
+sorted_bad_lines = sorted(bad_lines, key=lambda item: (item["file"], item["line_no"]))
+
+# Собираем все рассчитанные показатели в структуру будущего JSON-отчета
+report = {
+    "levels": levels,
+    "errors_by_hour_msk": errors_by_hour_msk,
+    "top_errors": top_errors,
+    "longest_gap": longest_gap,
+    "bad_lines": sorted_bad_lines
+}
+
 
 
