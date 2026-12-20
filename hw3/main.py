@@ -15,6 +15,7 @@ from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import re
+import json
 
 # Получаем папку с логами
 BASE_DIR = Path(__file__).resolve().parent # Получаем путь к текущему файлу и берем его родительскую директорию
@@ -233,5 +234,8 @@ report = {
     "bad_lines": sorted_bad_lines
 }
 
+# Записываем отчет в JSON рядом со скриптом, сохраняя кириллицу и форматирование
+with open(BASE_DIR / "report.json", "w", encoding="UTF-8") as f:
+    json.dump(report, f, ensure_ascii=False, indent=2)
 
-
+print(Path(BASE_DIR / "report.json").read_text(encoding="utf-8"))
