@@ -44,12 +44,42 @@ MSK = ZoneInfo("Europe/Moscow")
 # Создаем функцию для нормализации времени в UTC
 def to_utc(timestamp: datetime, server: str, fold: int = 0) -> datetime:
 
-    # Наивное время получает пояс сервера и может находиться во втором проходе fold.
+    # Наивное время получает пояс сервера и может находиться во втором проходе fold
     if timestamp.tzinfo is None:
         zone = ZoneInfo(SERVER_TIMEZONES[server])
         timestamp = timestamp.replace(tzinfo=zone, fold=fold)
 
     return timestamp.astimezone(UTC)
+
+# Создаем функцию для нахождения самого длинного промежутока между двумя соседними по времени разобранными строками из всех файлов вместе, любого уровня
+def find_longest_gap(timestamps: list[datetime]) -> tuple[datetime, datetime, int]:
+    
+    # Сортируем все времена, чтобы сравнивать только соседние записи по порядку
+    ordered = sorted(timestamps)
+
+    # Для промежутка нужны как минимум две записи
+    if len(ordered) < 2:
+        raise ValueError("Для поиска промежутка нужны хотя бы две записи")
+
+    # Берём первый промежуток как начальный рекорд
+    best_start = ordered[0]
+    best_end = ordered[1]
+    best_seconds = int((best_end - best_start).total_seconds())
+
+    # Проверяем остальные пары соседних записей
+    for i in range(1, len(ordered) - 1):
+        start = ordered[i]
+        end = ordered[i + 1]
+        seconds = int((end - start).total_seconds())
+
+        # Обновляем рекорд только при большем промежутке
+        # При равенстве сохраняется первый, то есть самый ранний промежуток
+        if seconds > best_seconds:
+            best_start = start
+            best_end = end
+            best_seconds = seconds
+
+    return best_start, best_end, best_seconds
 
 # Создаем функцию для разбора одной строки лога
 def parse_log_line(line: str) -> tuple[datetime, str, str]:
@@ -178,6 +208,18 @@ top_errors = [
     )[:5]
 ]
 
+# Передаем времена всех корректных записей в UTC, независимо от уровня логирования
+gap_start_utc, gap_end_utc, gap_seconds = find_longest_gap(
+    [record["timestamp"] for record in records]
+)
+
+# Для отчёта переводим начало и конец разрыва в московское время
+longest_gap = {
+    "start": gap_start_utc.astimezone(MSK).isoformat(),
+    "end": gap_end_utc.astimezone(MSK).isoformat(),
+    # Длительность оставляем целым числом секунд
+    "seconds": gap_seconds
+}
 
 
 
