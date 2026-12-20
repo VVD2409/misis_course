@@ -72,7 +72,93 @@ def parse_log_line(line: str) -> tuple[datetime, str, str]:
     if level not in LOG_LEVELS:
         raise ValueError(f"Недопустимый уровень логирования: {level}")
 
+    # Проверяем не пустое сообщение
+    if not message.strip():
+        raise ValueError(f"Пустое сообщение в строке лога: {line}")
+
     # Преобразуем строку времени в объект datetime
     timestamp = datetime.fromisoformat(time_str)
 
     return timestamp, level, message
+
+# Создаем списки для хранения корректных записей и некорректных строк
+records = []
+bad_lines = []
+
+# Создаем цикл для обработки всех файлов логов в папке LOGS_DIR
+for log_file in sorted(LOGS_DIR.glob("*.log")):
+
+    # Создаем переменные для хранения предыдущего времени
+    previous_utc = None
+
+    # Создаем цикл для обработки каждой строки в файле лога
+    for line_no, line in enumerate(read_logs(log_file), start=1):
+        if not line.strip():
+            continue
+
+        # Пробуем разобрать строку лога и добавить ее в список records
+        try:
+            timestamp, level, message = parse_log_line(line)
+
+            # Если время не имеет часового пояса, то считаем его местным временем сервера и переводим в UTC
+            if timestamp.tzinfo is None:
+
+                # Находим все возможные варианты времени в UTC для данного локального времени и сервера
+                candidates = sorted({
+                    # Преобразуем локальное время в UTC с fold=0 и fold=1
+                    to_utc(timestamp, log_file.stem, fold=0), 
+                    to_utc(timestamp, log_file.stem, fold=1)
+                })
+
+                # Находим первый вариант времени в UTC, который больше или равен предыдущему времени в UTC
+                timestamp_utc = next((candidate for candidate in candidates if previous_utc is None or candidate >= previous_utc), None)
+
+                # Если предыдущего времени в UTC нет, то выводим ошибку, что время в UTC не может быть определено для строки лога
+                if timestamp_utc is None:
+                    raise ValueError(f"Время в UTC не может быть определено для строки лога: {line}")
+
+                # Сохраняем в timestamp первый вариант времени в UTC, который больше или равен предыдущему времени в UTC
+                timestamp = timestamp_utc
+
+            else:
+                # Если время уже имеет часовой пояс, то переводим его в UTC
+                timestamp = timestamp.astimezone(UTC)
+
+            # Сохраняем текущее время в UTC как предыдущего времени в UTC для следующей строки лога
+            previous_utc = timestamp
+
+            records.append({
+                "timestamp": timestamp,
+                "timestamp_msk": timestamp.astimezone(MSK),
+                "level": level,
+                "message": message,
+            })
+
+        # Если произошла ошибка при разборе строки лога, добавляем информацию о некорректной строке в список bad_lines
+        except ValueError as error:
+
+            print(f"Ошибка при разборе строки лога в файле {log_file.name}, строка {line_no}: {error}")
+
+            bad_lines.append({
+                "file": log_file.name,
+                "line_no": line_no,
+                "reason": str(error),
+            })
+
+# Создаем словарь для подсчета количества записей по уровням логирования
+levels = {level: 0 for level in LOG_LEVELS}
+
+# Создаем словарь для подсчета ERROR по часам Москвы
+errors_by_hour_msk = {f"{hour:02d}": 0 for hour in range(24)}
+
+# Подсчитываем все уровни и отдельно ошибки по часам Москвы
+for record in records:
+    level = record["level"]
+    levels[level] += 1
+
+    if level == "ERROR":
+        hour = record["timestamp_msk"].strftime("%H")
+        errors_by_hour_msk[hour] += 1
+
+print(levels)
+print(errors_by_hour_msk)
