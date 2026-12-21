@@ -238,4 +238,75 @@ report = {
 with open(BASE_DIR / "report.json", "w", encoding="UTF-8") as f:
     json.dump(report, f, ensure_ascii=False, indent=2)
 
-print(Path(BASE_DIR / "report.json").read_text(encoding="utf-8"))
+# Создаем текстовый отчет в TXT рядом со скриптом
+separator = "=" * 64
+
+# Начинаем отчет с заголовка и общей статистики.
+report_lines = [
+    separator,
+    "СВОДНЫЙ ОТЧЕТ ПО ЛОГАМ".center(64),
+    separator,
+    "",
+    f"Корректных записей: {sum(report["levels"].values())}",
+    f"Нераспознанных строк: {len(report["bad_lines"])}",
+    "",
+    "1. Уровни логирования",
+    "-"*64
+]
+
+# Выводим количество записей отдельно для каждого уровня.
+for level, count in report["levels"].items():
+    report_lines.append(f" {level:<10} {count:>6}")
+
+# Показываем только часы, в которые были ошибки, чтобы сводка оставалась короткой.
+report_lines.extend(["", "2. Ошибки по часам Москвы", "-"*64])
+
+# Оставляем только часы с ненулевым числом ошибок.
+hours_with_errors = [
+    (hour, count)
+    for hour, count in report["errors_by_hour_msk"].items()
+    if count > 0
+]
+
+# Выводим найденные часы или сообщаем, что ошибок не было.
+if hours_with_errors:
+    for hour, count in hours_with_errors:
+        report_lines.append(f" {hour}:00 - {count}")
+else:
+    report_lines.append("  Ошибок нет")
+
+# Добавляем шаблоны пяти самых частых ошибок и число их повторений.
+report_lines.extend(["", "3. Частые ошибки", "-"*64])
+
+if report["top_errors"]:
+    for number, (message, count) in enumerate(report["top_errors"], start=1):
+        report_lines.append(f" {number}. {count} раз(а) - {message}")
+else:
+    report_lines.append(" Ошибок нет")
+
+# Показываем начало, конец и длительность максимального промежутка тишины.
+gap = report["longest_gap"]
+report_lines.extend([
+    "",
+    "4. Самый длинный простой",
+    "-"*64,
+    f"  Начало:       {gap["start"]}",
+    f"  Конец:        {gap["end"]}",
+    f"  Длительность: {gap["seconds"]} сек.",
+    "",
+    "5. Нераспознанные строки",
+    "-"*64
+])
+
+# Перечисляем битые строки или явно сообщаем, что их нет.
+if report["bad_lines"]:
+    for item in report["bad_lines"]:
+        report_lines.append(f"  {item["file"]}:{item["line_no"]} - {item["reason"]}")
+else:
+    report_lines.append("   Битых строк нет")
+
+report_lines.extend(["", separator])
+
+# Соединяем строки переносами и сохраняем файл в UTF-8 рядом со скриптом.
+report_txt_path = BASE_DIR / "report.txt"
+report_txt_path.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
