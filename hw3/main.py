@@ -14,6 +14,7 @@ SERVER_TIMEZONES = {
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from typing import TypedDict
 import re
 import json
 
@@ -23,6 +24,16 @@ LOGS_DIR = BASE_DIR / "logs" # Получаем путь к папке logs вн
 
 # Создаем список допустимых уровней логов
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+
+
+class LogRecord(TypedDict):
+    timestamp: datetime
+    timestamp_msk: datetime
+    level: str
+    message: str
+    file: str
+    line_no: int
+
 
 # Создаем функцию для чтения логов из файлов
 def read_logs(path: Path) -> list[str]:
@@ -53,10 +64,9 @@ def to_utc(timestamp: datetime, server: str, fold: int = 0) -> datetime:
     return timestamp.astimezone(UTC)
 
 # Создаем функцию для нахождения самого длинного промежутока между двумя соседними по времени разобранными строками из всех файлов вместе, любого уровня
-def find_longest_gap(timestamps: list[datetime]) -> tuple[datetime, datetime, int]:
-    
-    # Сортируем все времена, чтобы сравнивать только соседние записи по порядку
-    ordered = sorted(timestamps)
+def find_longest_gap(records: list[LogRecord]) -> tuple[LogRecord, LogRecord, int]:
+    # Сортируем записи по UTC, чтобы сравнивать соседние события во всех логах.
+    ordered = sorted(records, key=lambda record: record["timestamp"])
 
     # Для промежутка нужны как минимум две записи
     if len(ordered) < 2:
@@ -65,13 +75,15 @@ def find_longest_gap(timestamps: list[datetime]) -> tuple[datetime, datetime, in
     # Берём первый промежуток как начальный рекорд
     best_start = ordered[0]
     best_end = ordered[1]
-    best_seconds = int((best_end - best_start).total_seconds())
+    best_seconds = int(
+        (best_end["timestamp"] - best_start["timestamp"]).total_seconds()
+    )
 
     # Проверяем остальные пары соседних записей
     for i in range(1, len(ordered) - 1):
         start = ordered[i]
         end = ordered[i + 1]
-        seconds = int((end - start).total_seconds())
+        seconds = int((end["timestamp"] - start["timestamp"]).total_seconds())
 
         # Обновляем рекорд только при большем промежутке
         # При равенстве сохраняется первый, то есть самый ранний промежуток
@@ -114,7 +126,7 @@ def parse_log_line(line: str) -> tuple[datetime, str, str]:
     return timestamp, level, message
 
 # Создаем списки для хранения корректных записей и некорректных строк
-records = []
+records: list[LogRecord] = []
 bad_lines = []
 
 # Создаем цикл для обработки всех файлов логов в папке LOGS_DIR
@@ -164,6 +176,8 @@ for log_file in sorted(LOGS_DIR.glob("*.log")):
                 "timestamp_msk": timestamp.astimezone(MSK),
                 "level": level,
                 "message": message,
+                "file": log_file.name,
+                "line_no": line_no,
             })
 
         # Если произошла ошибка при разборе строки лога, добавляем информацию о некорректной строке в список bad_lines
@@ -210,14 +224,12 @@ top_errors = [
 ]
 
 # Передаем времена всех корректных записей в UTC, независимо от уровня логирования
-gap_start_utc, gap_end_utc, gap_seconds = find_longest_gap(
-    [record["timestamp"] for record in records]
-)
+gap_start_record, gap_end_record, gap_seconds = find_longest_gap(records)
 
 # Для отчёта переводим начало и конец разрыва в московское время
 longest_gap = {
-    "start": gap_start_utc.astimezone(MSK).isoformat(),
-    "end": gap_end_utc.astimezone(MSK).isoformat(),
+    "start": gap_start_record["timestamp_msk"].isoformat(),
+    "end": gap_end_record["timestamp_msk"].isoformat(),
     # Длительность оставляем целым числом секунд
     "seconds": gap_seconds
 }
@@ -290,8 +302,14 @@ report_lines.extend([
     "",
     "4. Самый длинный простой",
     "-"*64,
-    f"  Начало:       {gap["start"]}",
-    f"  Конец:        {gap["end"]}",
+    "  Последняя запись перед простоем:",
+    f"    Время: {gap['start']}",
+    f"    Источник: {gap_start_record['file']}:{gap_start_record['line_no']}",
+    f"    Уровень и сообщение: {gap_start_record['level']} | {gap_start_record['message']}",
+    "  Первая запись после простоя:",
+    f"    Время: {gap['end']}",
+    f"    Источник: {gap_end_record['file']}:{gap_end_record['line_no']}",
+    f"    Уровень и сообщение: {gap_end_record['level']} | {gap_end_record['message']}",
     f"  Длительность: {gap["seconds"]} сек.",
     "",
     "5. Нераспознанные строки",
